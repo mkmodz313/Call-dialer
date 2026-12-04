@@ -1,0 +1,67 @@
+name: Build APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: '8.7'
+
+      - name: Accept Android SDK licenses
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+
+      - name: Build RELEASE APK (fast and smooth)
+        id: rel
+        continue-on-error: true
+        shell: bash
+        run: |
+          set +e
+          for i in 1 2 3 4; do
+            gradle assembleRelease --console=plain 2>&1 | tee release.log
+            code=${PIPESTATUS[0]}
+            # network hiccup (HTTP 429 / could not resolve): wait and retry
+            if [ $code -ne 0 ] && grep -qE "status code 429|Could not resolve|Could not GET" release.log; then sleep $((i*20)); else break; fi
+          done
+          echo "=== KOTLIN/R8 ERRORS ==="
+          grep -E "^e: |ERROR|error:" release.log | head -40 || echo "none found"
+          exit $code
+
+      - name: Build DEBUG APK (backup)
+        shell: bash
+        run: |
+          set +e
+          for i in 1 2 3 4; do
+            gradle assembleDebug --console=plain 2>&1 | tee debug.log
+            code=${PIPESTATUS[0]}
+            if [ $code -ne 0 ] && grep -qE "status code 429|Could not resolve|Could not GET" debug.log; then sleep $((i*20)); else break; fi
+          done
+          echo "=== KOTLIN ERRORS ==="
+          grep -E "^e: " debug.log || echo "none found"
+          exit $code
+
+      - name: Upload RELEASE APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: MKMODZ-RELEASE-apk-use-this
+          path: app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: warn
+
+      - name: Upload DEBUG APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: MKMODZ-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: warn
