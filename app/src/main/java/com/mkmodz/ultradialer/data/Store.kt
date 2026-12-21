@@ -46,6 +46,10 @@ object Store {
     val blockUnknown = MutableStateFlow(false)
     val defaultSim = MutableStateFlow("auto")
     val bgVersion = MutableStateFlow(0)
+    /** Bumped whenever the default caller picture (the one shown on the call screen for contacts without a photo) changes. */
+    val callAvatarVersion = MutableStateFlow(0)
+    /** Frame drawn around the caller picture on the call screen: 0 = the built-in heart ring, 1..12 = the picture frames. */
+    val callFrame = MutableStateFlow(0)
 
     /** "" = system default ringtone, "silent" = no sound, otherwise a content:// or file:// uri. */
     val ringtone = MutableStateFlow("")
@@ -79,6 +83,7 @@ object Store {
         keySounds.value = s.getBoolean("keySounds", false)
         keyVibrate.value = s.getBoolean("keyVibrate", false)
         proximityOff.value = s.getBoolean("proximityOff", true)
+        callFrame.value = s.getInt("callFrame", 0)
         customRings.value = try {
             val a = org.json.JSONArray(s.getString("customRings", "[]"))
             (0 until a.length()).map { val o = a.getJSONObject(it); CustomRing(o.getString("u"), o.getString("n")) }
@@ -155,6 +160,8 @@ object Store {
         p().edit().putString("ringtone", uri).putString("ringtoneName", name).apply()
     }
 
+    fun setCallFrame(i: Int) { callFrame.value = i; p().edit().putInt("callFrame", i).apply() }
+
     fun setKeyVibrate(b: Boolean) { keyVibrate.value = b; p().edit().putBoolean("keyVibrate", b).apply() }
 
     fun setProximityOff(b: Boolean) { proximityOff.value = b; p().edit().putBoolean("proximityOff", b).apply() }
@@ -217,6 +224,55 @@ object Store {
         e.apply()
         File(app.filesDir, "bg").listFiles()?.forEach { it.delete() }
         bgVersion.value++
+    }
+
+    // ---- default caller picture (call screen, contacts that have no photo) ----
+    private fun callAvatarFile() = File(File(app.filesDir, "callavatar"), "default.jpg")
+
+    /** Path of the picture the user chose, or null while the built-in one is used. */
+    fun callAvatarPath(): String? {
+        if (sp == null) return null
+        val f = callAvatarFile()
+        return if (f.exists()) f.path else null
+    }
+
+    /** Copies the picked picture (scaled down to at most 768px, rotation applied) into private storage. */
+    fun setCallAvatar(uri: Uri): Boolean {
+        return try {
+            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            (app.contentResolver.openInputStream(uri) ?: return false).use { android.graphics.BitmapFactory.decodeStream(it, null, bounds) }
+            var sample = 1
+            while (bounds.outWidth / (sample * 2) >= 768 && bounds.outHeight / (sample * 2) >= 768) sample *= 2
+            val opts = android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
+            var bmp = (app.contentResolver.openInputStream(uri) ?: return false).use { android.graphics.BitmapFactory.decodeStream(it, null, opts) }
+                ?: return false
+            val rot = try {
+                app.contentResolver.openInputStream(uri)?.use {
+                    when (android.media.ExifInterface(it).getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, 1)) {
+                        android.media.ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                        android.media.ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                        android.media.ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                        else -> 0f
+                    }
+                } ?: 0f
+            } catch (_: Exception) { 0f }
+            if (rot != 0f) {
+                val m = android.graphics.Matrix().apply { postRotate(rot) }
+                bmp = android.graphics.Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, true)
+            }
+            val f = callAvatarFile()
+            f.parentFile?.mkdirs()
+            f.outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 92, it) }
+            callAvatarVersion.value++
+            true
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    fun clearCallAvatar() {
+        try { callAvatarFile().delete() } catch (_: Exception) {}
+        callAvatarVersion.value++
     }
 
     /** Copies picked media into app-private storage so it keeps working after the picker grant ends. */

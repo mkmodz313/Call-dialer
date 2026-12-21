@@ -1,6 +1,8 @@
 package com.mkmodz.ultradialer.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,6 +22,16 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CallEnd
 import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.AddPhotoAlternate
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.foundation.shape.CircleShape
+import com.mkmodz.ultradialer.data.CustomFrame
+import androidx.compose.material3.Icon
+import androidx.compose.ui.draw.clip
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -110,7 +122,9 @@ fun StudioScreen(state: AppState) {
             Column(Modifier.fillMaxSize().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(if (dir != "out") "Incoming call" else "Calling…", color = Color.White.copy(.8f), fontSize = 12.sp)
                 Spacer(Modifier.weight(0.4f))
-                Avatar(target?.name ?: "Preview", target?.photo, 80.dp)
+                val pvFrame by Store.callFrame.collectAsState()
+                if (!CallFrames.active(pvFrame)) Avatar(target?.name ?: "Preview", target?.photo, 80.dp, callDefault = true)
+                else FramedAvatar(pvFrame, 130.dp, false) { d -> Avatar(target?.name ?: "Preview", target?.photo, d, callDefault = true) }
                 Spacer(Modifier.height(8.dp))
                 Text(target?.name ?: "Caller name", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
                 Text("Preview", color = Gold, fontSize = 12.sp)
@@ -166,6 +180,94 @@ fun StudioScreen(state: AppState) {
                 enabled = draft != null || saved != null
             ) { Text("Remove / reset") }
         }
+        // default picture for callers without a profile photo
+        val avVer by Store.callAvatarVersion.collectAsState()
+        val hasOwnAvatar = remember(avVer) { Store.callAvatarPath() != null }
+        val pickAvatar = rememberMediaPicker { uri, _ ->
+            scope.launch {
+                val ok = withContext(Dispatchers.IO) { Store.setCallAvatar(uri) }
+                toast(ctx, if (ok) "Default call picture updated" else "Could not read that file")
+            }
+        }
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth().glass(RoundedCornerShape(20.dp)).padding(16.dp)) {
+            Text("Default call picture", color = Gold, fontWeight = FontWeight.SemiBold)
+            Text(
+                "Shown on the call screen when the caller has no profile photo.",
+                fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Avatar("Default", null, 64.dp, callDefault = true)
+                OutlinedButton({ pickAvatar(false) }) { Text("Choose image") }
+                if (hasOwnAvatar) TextButton({ Store.clearCallAvatar(); toast(ctx, "Back to the built-in picture") }) { Text("Reset") }
+            }
+        }
+
+        // frame around the caller picture on the call screen
+        val frameSel by Store.callFrame.collectAsState()
+        val cver by CustomFrame.version.collectAsState()
+        val cpath = remember(cver) { CustomFrame.path() }
+        val pickFrame = rememberMediaPicker { uri, _ ->
+            scope.launch {
+                val ok = withContext(Dispatchers.IO) { CustomFrame.import(uri) }
+                if (ok) { Store.setCallFrame(CallFrames.CUSTOM); toast(ctx, "Your frame is set") }
+                else toast(ctx, "Could not read that file")
+            }
+        }
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth().glass(RoundedCornerShape(20.dp)).padding(16.dp)) {
+            Text("Call picture frame", color = Gold, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                // first: the built-in heart ring, second: the user's own frame, then the 12 picture frames
+                for (idx in listOf(0, CallFrames.CUSTOM) + (1..CallFrames.res.size)) {
+                    val sel = frameSel == idx
+                    Box(
+                        Modifier
+                            .size(76.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Color(0xFF14161B))
+                            .border(if (sel) 2.dp else 1.dp, if (sel) Gold else Color.White.copy(alpha = 0.15f), RoundedCornerShape(16.dp))
+                            .clickable {
+                                if (idx == CallFrames.CUSTOM && cpath == null) pickFrame(false) else Store.setCallFrame(idx)
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        val tctx = LocalContext.current
+                        val tpx = with(androidx.compose.ui.platform.LocalDensity.current) { 76.dp.roundToPx() }
+                        when {
+                            idx == 0 -> Icon(Icons.Filled.Favorite, "Heart ring", tint = Color(0xFFFF4F8F), modifier = Modifier.size(32.dp))
+                            idx == CallFrames.CUSTOM && cpath == null ->
+                                Icon(Icons.Filled.AddPhotoAlternate, "Add your own frame", tint = Gold, modifier = Modifier.size(32.dp))
+                            idx == CallFrames.CUSTOM -> {
+                                val creq = remember(cver, tpx) {
+                                    ImageRequest.Builder(tctx).data(java.io.File(cpath!!)).size(tpx).memoryCacheKey("customframe_$cver").build()
+                                }
+                                AsyncImage(model = creq, contentDescription = "Your frame", modifier = Modifier.fillMaxSize().padding(4.dp))
+                                Box(
+                                    Modifier.align(Alignment.TopEnd).padding(3.dp).size(22.dp).clip(CircleShape)
+                                        .background(Color.Black.copy(alpha = 0.6f)).clickable { pickFrame(false) },
+                                    contentAlignment = Alignment.Center
+                                ) { Icon(Icons.Filled.Edit, "Change", tint = Color.White, modifier = Modifier.size(13.dp)) }
+                                Box(
+                                    Modifier.align(Alignment.TopStart).padding(3.dp).size(22.dp).clip(CircleShape)
+                                        .background(Color.Black.copy(alpha = 0.6f))
+                                        .clickable {
+                                            if (Store.callFrame.value == CallFrames.CUSTOM) Store.setCallFrame(0)
+                                            CustomFrame.clear()
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) { Icon(Icons.Filled.Close, "Remove", tint = Color.White, modifier = Modifier.size(13.dp)) }
+                            }
+                            else -> {
+                                val treq = remember(idx, tpx) { ImageRequest.Builder(tctx).data(CallFrames.res[idx - 1]).size(tpx).build() }
+                                AsyncImage(model = treq, contentDescription = "Frame $idx", modifier = Modifier.fillMaxSize().padding(4.dp))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         Text(
             "Contact-specific backgrounds override the global one. These screens are shown when MKMODZ is your default Phone app; otherwise your phone's own call screen is used.",
             fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,

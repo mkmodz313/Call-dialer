@@ -486,7 +486,7 @@ private fun ResultsList(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 val title = it0.title ?: remember(e.number) { if (e.number.isBlank()) "Unknown" else formatNumber(e.number) }
-                                Avatar(title, it0.contact?.photo, 40.dp)
+                                RingAvatar(title, it0.contact?.photo, 40.dp)
                                 Spacer(Modifier.width(12.dp))
                                 Column(Modifier.weight(1f)) {
                                     Text(
@@ -510,7 +510,7 @@ private fun ResultsList(
                                     .padding(horizontal = 16.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Avatar(c.name, c.photo, 40.dp)
+                                RingAvatar(c.name, c.photo, 40.dp)
                                 Spacer(Modifier.width(12.dp))
                                 Column(Modifier.weight(1f)) {
                                     Text(c.name, color = white, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1)

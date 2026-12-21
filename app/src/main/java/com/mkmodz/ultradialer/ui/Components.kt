@@ -170,6 +170,23 @@ object AvatarCache {
     }
 }
 
+/** The user's own default caller picture for the call screen (see Call Background Studio); null = use the built-in one. */
+object CallAvatarCache {
+    private var ver = -1
+    private var bmp: ImageBitmap? = null
+
+    @Synchronized
+    fun get(version: Int): ImageBitmap? {
+        if (ver != version) {
+            ver = version
+            bmp = try {
+                Store.callAvatarPath()?.let { android.graphics.BitmapFactory.decodeFile(it)?.asImageBitmap() }
+            } catch (_: Throwable) { null }
+        }
+        return bmp
+    }
+}
+
 /** The big home / call picture, decoded once for the whole app (every Backdrop used to decode it again on the main thread). */
 object HomeBgCache {
     @Volatile private var bmp: ImageBitmap? = null
@@ -181,7 +198,10 @@ object HomeBgCache {
 }
 
 @Composable
-fun Avatar(name: String, photo: String?, size: Dp, modifier: Modifier = Modifier) {
+fun Avatar(name: String, photo: String?, size: Dp, modifier: Modifier = Modifier, callDefault: Boolean = false) {
+    // On the call screen a contact without a photo shows the picture the user chose (if any) instead of the built-in one.
+    val avVer = if (callDefault) Store.callAvatarVersion.collectAsState().value else 0
+    val custom = if (callDefault) remember(avVer) { CallAvatarCache.get(avVer) } else null
     Box(
         modifier
             .size(size)
@@ -199,7 +219,7 @@ fun Avatar(name: String, photo: String?, size: Dp, modifier: Modifier = Modifier
                 ImageRequest.Builder(photoCtx).data(photo).size(px).crossfade(false).build()
             }
             // While the photo loads, the default picture is shown (no gold flash / pop-in when scrolling).
-            val ph = remember { BitmapPainter(AvatarCache.get(photoCtx)) }
+            val ph = remember(custom) { BitmapPainter(custom ?: AvatarCache.get(photoCtx)) }
             AsyncImage(
                 model = req, contentDescription = name,
                 placeholder = ph, error = ph, fallback = ph,
@@ -207,7 +227,7 @@ fun Avatar(name: String, photo: String?, size: Dp, modifier: Modifier = Modifier
             )
         } else {
             val ctx = androidx.compose.ui.platform.LocalContext.current
-            val bmp = remember { AvatarCache.get(ctx) }
+            val bmp = remember(custom) { custom ?: AvatarCache.get(ctx) }
             Image(
                 bitmap = bmp, contentDescription = name,
                 contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()

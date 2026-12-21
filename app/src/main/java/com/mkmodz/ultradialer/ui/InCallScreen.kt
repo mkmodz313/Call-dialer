@@ -146,6 +146,7 @@ fun InCallScreen(onFinish: () -> Unit) {
                 Brush.verticalGradient(listOf(Color.Black.copy(.6f), Color.Transparent, Color.Black.copy(.85f)))
             )
         )
+        FloatingHearts(Modifier.fillMaxSize())
         Column(
             Modifier.fillMaxSize().systemBarsPadding().padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally
@@ -157,9 +158,15 @@ fun InCallScreen(onFinish: () -> Unit) {
             if (rec) RecBadge()
             Spacer(Modifier.weight(0.5f))
 
-            ProAvatarRing(
-                ringing = ui.state == Call.STATE_RINGING || ui.state == Call.STATE_DIALING || ui.state == Call.STATE_CONNECTING
-            ) { Avatar(displayName, ui.photo, 132.dp) }
+            val frame by Store.callFrame.collectAsState()
+            val settingUp = ui.state == Call.STATE_RINGING || ui.state == Call.STATE_DIALING || ui.state == Call.STATE_CONNECTING
+            if (!CallFrames.active(frame)) {
+                ProAvatarRing(ringing = settingUp) { Avatar(displayName, ui.photo, 132.dp, callDefault = true) }
+            } else {
+                // the frame square shrinks a little on short screens so the call buttons always fit
+                val frameSize = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.32f).coerceIn(200f, 264f).dp
+                FramedAvatar(frame, frameSize, settingUp) { d -> Avatar(displayName, ui.photo, d, callDefault = true) }
+            }
             Spacer(Modifier.height(18.dp))
             Text(displayName, color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
             if (ui.name != null && ui.number.isNotBlank()) Text(formatNumber(ui.number), color = Cyan, fontSize = 16.sp)
@@ -283,84 +290,34 @@ private fun CallStatusText(state: Int, connectMs: Long) {
     Text(text, color = Color.White.copy(.9f), fontSize = 18.sp)
 }
 
-/** Light-trail ring around the caller picture. A bright comet arc with a glowing head circles the photo, a thinner
- *  arc counter-rotates inside it, a soft halo breathes behind, and while calling, ripples fan outward.
+/** Modern light ring around the caller picture: a comet led by a heart circles the photo, a dotted ring turns the other
+ *  way, small 3D hearts orbit outside, and the halo and photo pulse with a heartbeat. While calling, ripples fan outward.
  *  Everything is drawn in the draw phase, so the animation never recomposes anything. */
 @Composable
 private fun ProAvatarRing(ringing: Boolean, content: @Composable () -> Unit) {
     val inf = rememberInfiniteTransition(label = "ringfx")
-    val spin by inf.animateFloat(0f, 360f, infiniteRepeatable(tween(3200, easing = LinearEasing)), label = "spin")
-    val spinBack by inf.animateFloat(360f, 0f, infiniteRepeatable(tween(5200, easing = LinearEasing)), label = "spinb")
-    val breathe by inf.animateFloat(0.25f, 0.6f, infiniteRepeatable(tween(1800), RepeatMode.Reverse), label = "breath")
-    val ripple by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(2200, easing = LinearEasing)), label = "ripple")
-    val cyan = Color(0xFF22D3EE)
-    val pink = Color(0xFFFF5FA2)
-    val gold = Color(0xFFFFE08A)
+    val spin by inf.animateFloat(0f, 360f, infiniteRepeatable(tween(6000, easing = LinearEasing)), label = "spin")
+    val spinBack by inf.animateFloat(360f, 0f, infiniteRepeatable(tween(9000, easing = LinearEasing)), label = "spinb")
+    val beat by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(1500, easing = LinearEasing)), label = "beat")
+    val ripple by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(2400, easing = LinearEasing)), label = "ripple")
 
     Box(
         Modifier
             .size(196.dp)
-            .drawBehind {
-                val c = center
-                val photoR = 66.dp.toPx()          // radius of the photo (132dp)
-                val ringR = photoR + 11.dp.toPx()  // main light track
-                val innerR = photoR + 5.dp.toPx()  // thin counter-rotating track
-
-                // breathing halo
-                drawCircle(
-                    Brush.radialGradient(
-                        listOf(pink.copy(alpha = breathe * 0.55f), cyan.copy(alpha = breathe * 0.18f), Color.Transparent),
-                        center = c, radius = size.minDimension / 2f
-                    ),
-                    radius = size.minDimension / 2f, center = c
-                )
-
-                // ripples while the call is being set up
-                if (ringing) {
-                    for (k in 0..1) {
-                        val p = (ripple + k * 0.5f) % 1f
-                        drawCircle(
-                            Color.White.copy(alpha = (1f - p) * 0.35f),
-                            radius = ringR + p * 22.dp.toPx(), center = c,
-                            style = Stroke(1.5.dp.toPx())
-                        )
-                    }
-                }
-
-                // faint static track
-                drawCircle(Color.White.copy(alpha = 0.10f), radius = ringR, center = c, style = Stroke(1.dp.toPx()))
-
-                // comet: glow layer + sharp layer + bright head
-                rotate(spin, c) {
-                    val glowBrush = Brush.sweepGradient(
-                        0f to Color.Transparent, 0.45f to Color.Transparent,
-                        0.75f to cyan.copy(alpha = 0.18f), 0.92f to pink.copy(alpha = 0.30f),
-                        1f to gold.copy(alpha = 0.40f), center = c
-                    )
-                    val sharpBrush = Brush.sweepGradient(
-                        0f to Color.Transparent, 0.45f to Color.Transparent,
-                        0.75f to cyan.copy(alpha = 0.75f), 0.92f to pink,
-                        1f to gold, center = c
-                    )
-                    drawCircle(glowBrush, radius = ringR, center = c, style = Stroke(10.dp.toPx(), cap = StrokeCap.Round))
-                    drawCircle(sharpBrush, radius = ringR, center = c, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round))
-                    val head = Offset(c.x + ringR, c.y)
-                    drawCircle(gold.copy(alpha = 0.35f), radius = 7.dp.toPx(), center = head)
-                    drawCircle(Color.White, radius = 2.6.dp.toPx(), center = head)
-                }
-
-                // inner thin trail, opposite direction
-                rotate(spinBack, c) {
-                    val thin = Brush.sweepGradient(
-                        0f to Color.Transparent, 0.62f to Color.Transparent,
-                        0.9f to cyan.copy(alpha = 0.55f), 1f to Color.White.copy(alpha = 0.9f), center = c
-                    )
-                    drawCircle(thin, radius = innerR, center = c, style = Stroke(1.5.dp.toPx(), cap = StrokeCap.Round))
-                }
-            },
+            .drawBehind { drawHeartRing(spin, spinBack, beat, ripple, ringing) },
         contentAlignment = Alignment.Center
     ) {
-        Box(Modifier.size(136.dp).background(Color(0xFF0B0C10), CircleShape), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier
+                .size(136.dp)
+                .graphicsLayer {
+                    val sc = 1f + 0.025f * heartPulse(beat)
+                    scaleX = sc
+                    scaleY = sc
+                }
+                .background(Color(0xFF0B0C10), CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
             content()
         }
     }
