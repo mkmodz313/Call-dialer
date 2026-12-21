@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -151,7 +152,11 @@ fun InCallScreen(onFinish: () -> Unit) {
             Modifier.fillMaxSize().systemBarsPadding().padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text("MKMODZ", color = Gold, letterSpacing = 4.sp, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            androidx.compose.foundation.Image(
+                painter = androidx.compose.ui.res.painterResource(com.mkmodz.ultradialer.R.drawable.logo_mkmodz),
+                contentDescription = "MKMODZ",
+                modifier = Modifier.height(30.dp).aspectRatio(1200f / 320f)
+            )
             Spacer(Modifier.height(8.dp))
             CallStatusText(ui.state, ui.connectMs)
             val rec by CallRecorder.active.collectAsState()

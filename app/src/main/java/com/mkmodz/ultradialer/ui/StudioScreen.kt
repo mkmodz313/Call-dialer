@@ -84,15 +84,31 @@ fun StudioScreen(state: AppState) {
     LaunchedEffect(dir, target, ver) { draft = Store.getScoped(dirs().first(), scopeKeys().first()) }
     val saved = remember(dir, target, ver) { Store.getScoped(dirs().first(), scopeKeys().first()) }
 
+    var bgCropUri by remember { mutableStateOf<android.net.Uri?>(null) }
     val pick = rememberMediaPicker { uri, video ->
-        scope.launch {
-            val path = withContext(Dispatchers.IO) { Store.importMedia(uri, video) }
+        if (!video) bgCropUri = uri   // pictures are cropped to the call-screen shape first
+        else scope.launch {
+            val path = withContext(Dispatchers.IO) { Store.importMedia(uri, true) }
             if (path == null) toast(ctx, "Could not read that file")
             else {
                 val d = draft
-                draft = (d ?: Bg(video, path)).copy(video = video, path = path)
+                draft = (d ?: Bg(true, path)).copy(video = true, path = path)
             }
         }
+    }
+    bgCropUri?.let { u ->
+        CropDialog(u, aspect = 9f / 16f, circle = false, outW = 1080, title = "Crop call background",
+            onCancel = { bgCropUri = null }, onDone = { bmp ->
+                bgCropUri = null
+                scope.launch {
+                    val path = withContext(Dispatchers.IO) { Store.saveBgBitmap(bmp) }
+                    if (path == null) toast(ctx, "Could not save the picture")
+                    else {
+                        val d = draft
+                        draft = (d ?: Bg(false, path)).copy(video = false, path = path)
+                    }
+                }
+            })
     }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {

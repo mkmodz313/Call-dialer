@@ -241,11 +241,18 @@ class MkInCallService : InCallService() {
             if (ringing) {
                 val answer = actionPi(CallActionReceiver.ACTION_ANSWER, 1)
                 val decline = actionPi(CallActionReceiver.ACTION_DECLINE, 2)
-                // phone locked / screen off: pops the full call screen; phone in use: drops down as a banner
+                // phone locked / screen off: pops the full call screen; phone in use: drops down as a premium banner
                 b.setFullScreenIntent(pi, true)
-                if (callStyle && android.os.Build.VERSION.SDK_INT >= 31) {
-                    val person = android.app.Person.Builder().setName(title).setImportant(true).build()
-                    b.setStyle(Notification.CallStyle.forIncomingCall(person, decline, answer))
+                if (callStyle) {
+                    val rv = android.widget.RemoteViews(packageName, R.layout.notif_call)
+                    rv.setTextViewText(R.id.notif_title, title)
+                    rv.setTextViewText(R.id.notif_sub, text)
+                    rv.setImageViewBitmap(R.id.notif_photo, callerBitmap(ui?.photo))
+                    rv.setOnClickPendingIntent(R.id.notif_answer, answer)
+                    rv.setOnClickPendingIntent(R.id.notif_decline, decline)
+                    b.setStyle(Notification.DecoratedCustomViewStyle())
+                    b.setCustomContentView(rv)
+                    b.setCustomHeadsUpContentView(rv)
                 } else {
                     b.addAction(android.R.drawable.sym_action_call, "Answer", answer)
                     b.addAction(android.R.drawable.ic_menu_close_clear_cancel, "Decline", decline)
@@ -258,6 +265,33 @@ class MkInCallService : InCallService() {
             nm.notify(NOTIF_ID, n)
         } catch (_: SecurityException) {
         }
+    }
+
+    /** Round caller picture for the banner: the contact's photo, else the user's default call picture, else the built-in one. */
+    private fun callerBitmap(photo: String?): android.graphics.Bitmap {
+        val px = 160
+        var src: android.graphics.Bitmap? = null
+        try {
+            if (photo != null) {
+                val o = android.graphics.BitmapFactory.Options().apply { inSampleSize = 2 }
+                src = if (photo.startsWith("content:") || photo.startsWith("file:"))
+                    contentResolver.openInputStream(android.net.Uri.parse(photo))?.use { android.graphics.BitmapFactory.decodeStream(it, null, o) }
+                else android.graphics.BitmapFactory.decodeFile(photo, o)
+            }
+        } catch (_: Throwable) {}
+        if (src == null) src = try { Store.callAvatarPath()?.let { android.graphics.BitmapFactory.decodeFile(it) } } catch (_: Throwable) { null }
+        if (src == null) src = android.graphics.BitmapFactory.decodeResource(
+            resources, R.drawable.avatar_default, android.graphics.BitmapFactory.Options().apply { inSampleSize = 4 }
+        )
+        val out = android.graphics.Bitmap.createBitmap(px, px, android.graphics.Bitmap.Config.ARGB_8888)
+        val cv = android.graphics.Canvas(out)
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        cv.drawCircle(px / 2f, px / 2f, px / 2f, paint)
+        paint.xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.SRC_IN)
+        val side = minOf(src.width, src.height)
+        val r = android.graphics.Rect((src.width - side) / 2, (src.height - side) / 2, (src.width + side) / 2, (src.height + side) / 2)
+        cv.drawBitmap(src, r, android.graphics.Rect(0, 0, px, px), paint)
+        return out
     }
 
     /** "Missed call" notification (also when the screen is off). Tap opens the app. */

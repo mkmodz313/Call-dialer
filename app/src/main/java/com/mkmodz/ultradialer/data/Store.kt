@@ -284,6 +284,16 @@ object Store {
         callAvatarVersion.value++
     }
 
+    /** Saves an already cropped background picture into app-private storage and returns its path. */
+    fun saveBgBitmap(bmp: android.graphics.Bitmap): String? {
+        val dir = File(app.filesDir, "bg").apply { mkdirs() }
+        val f = File(dir, UUID.randomUUID().toString() + ".jpg")
+        return try {
+            f.outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 94, it) }
+            f.path
+        } catch (e: Exception) { f.delete(); null }
+    }
+
     /** Copies picked media into app-private storage so it keeps working after the picker grant ends. */
     fun importMedia(uri: Uri, video: Boolean): String? {
         val dir = File(app.filesDir, "bg").apply { mkdirs() }

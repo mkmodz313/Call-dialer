@@ -506,44 +506,55 @@ fun VideoBg(path: String, modifier: Modifier = Modifier) {
     )
 }
 
-/** Modern 3D spectrum: pink-to-cyan gradient bars with shadow and gloss, moving on two sine waves. */
+/**
+ * Slim premium spectrum: thin glass capsules in a gold - rose - cyan gradient, tallest in the middle, each with a glow,
+ * a bright cap and a soft mirrored reflection underneath. Small and centred; all drawing happens in the draw phase.
+ */
 @Composable
-fun WaveBars(modifier: Modifier = Modifier, bars: Int = 36, animate: Boolean = true) {
+fun WaveBars(modifier: Modifier = Modifier, bars: Int = 25, animate: Boolean = true) {
     val phase: androidx.compose.runtime.State<Float> = if (animate) {
         val inf = rememberInfiniteTransition(label = "wave")
         inf.animateFloat(
             0f, (2 * Math.PI).toFloat(),
-            infiniteRepeatable(tween(1100, easing = LinearEasing)), label = "p"
+            infiniteRepeatable(tween(1600, easing = LinearEasing)), label = "p"
         )
     } else {
         remember { androidx.compose.runtime.mutableFloatStateOf(1f) }
     }
+    val gold = Color(0xFFFFC857)
     val pink = Color(0xFFFF5FA2)
     val aqua = Color(0xFF22D3EE)
-    Canvas(modifier.fillMaxWidth().height(84.dp)) {
+    Canvas(modifier.width(176.dp).height(44.dp)) {
         val p = phase.value
         val slot = size.width / bars
-        val bw = slot * 0.5f
-        val base = size.height * 0.5f
+        val bw = slot * 0.42f
+        val baseY = size.height * 0.64f          // bars stand on this line, the reflection hangs below it
+        val maxH = size.height * 0.60f
         for (i in 0 until bars) {
             val t = i.toFloat() / (bars - 1)
-            val wave = 0.55f * abs(sin(p + i * 0.42f)) + 0.45f * abs(sin(p * 1.7f + i * 0.9f + 1.3f))
-            val h = (0.12f + 0.88f * wave) * size.height * 0.7f
-            val x = i * slot + (slot - bw) / 2
-            val top = base - h / 2
-            val c = androidx.compose.ui.graphics.lerp(pink, aqua, t)
-            val hi = androidx.compose.ui.graphics.lerp(c, Color.White, 0.5f)
+            val env = 0.35f + 0.65f * sin(Math.PI.toFloat() * t)           // taller in the middle
+            val wv = 0.5f + 0.5f * sin(p + i * 0.55f)
+            val wv2 = 0.5f + 0.5f * sin(p * 1.6f + i * 1.1f + 1.3f)
+            val h = (0.14f + 0.86f * (0.6f * wv + 0.4f * wv2)) * env * maxH
+            val x = i * slot + (slot - bw) / 2f
+            val top = baseY - h
+            val c = if (t < 0.5f) androidx.compose.ui.graphics.lerp(gold, pink, t * 2f) else androidx.compose.ui.graphics.lerp(pink, aqua, (t - 0.5f) * 2f)
+            val hi = androidx.compose.ui.graphics.lerp(c, Color.White, 0.6f)
+            val cr = CornerRadius(bw / 2f)
+            // glow
+            drawRoundRect(c.copy(0.16f), androidx.compose.ui.geometry.Offset(x - bw * 0.5f, top - bw * 0.4f), androidx.compose.ui.geometry.Size(bw * 2f, h + bw * 0.8f), CornerRadius(bw))
+            // body
             drawRoundRect(
-                Color.Black.copy(0.35f), androidx.compose.ui.geometry.Offset(x + 2f, top + 5f),
-                androidx.compose.ui.geometry.Size(bw, h), CornerRadius(bw / 2)
+                Brush.verticalGradient(listOf(hi, c, c.copy(0.55f)), startY = top, endY = baseY),
+                androidx.compose.ui.geometry.Offset(x, top), androidx.compose.ui.geometry.Size(bw, h), cr
             )
+            // glossy streak
+            drawRoundRect(Color.White.copy(0.45f), androidx.compose.ui.geometry.Offset(x + bw * 0.18f, top + h * 0.08f), androidx.compose.ui.geometry.Size(bw * 0.2f, h * 0.45f), CornerRadius(bw))
+            // reflection
+            val rh = h * 0.45f
             drawRoundRect(
-                Brush.verticalGradient(listOf(hi, c, c.copy(0.25f)), startY = top, endY = top + h),
-                androidx.compose.ui.geometry.Offset(x, top), androidx.compose.ui.geometry.Size(bw, h), CornerRadius(bw / 2)
-            )
-            drawRoundRect(
-                Color.White.copy(0.5f), androidx.compose.ui.geometry.Offset(x + bw * 0.2f, top + h * 0.06f),
-                androidx.compose.ui.geometry.Size(bw * 0.2f, h * 0.3f), CornerRadius(bw)
+                Brush.verticalGradient(listOf(c.copy(0.28f), Color.Transparent), startY = baseY + 2f, endY = baseY + 2f + rh),
+                androidx.compose.ui.geometry.Offset(x, baseY + 2f), androidx.compose.ui.geometry.Size(bw, rh), cr
             )
         }
     }

@@ -28,7 +28,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -445,8 +447,21 @@ private fun TopBar(onBlocked: () -> Unit, onSettings: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f)) {
-            Text("MKMODZ", color = Gold, fontWeight = FontWeight.Black, fontSize = 18.sp, letterSpacing = 3.sp)
-            Text("ULTRA DIALER PRO", color = Cyan, style = MaterialTheme.typography.labelSmall)
+            androidx.compose.foundation.Image(
+                painter = androidx.compose.ui.res.painterResource(com.mkmodz.ultradialer.R.drawable.logo_mkmodz),
+                contentDescription = "MKMODZ",
+                contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                alignment = Alignment.CenterStart,
+                modifier = Modifier.height(40.dp).aspectRatio(1200f / 320f)
+            )
+            Text(
+                "ULTRA DIALER PRO",
+                style = androidx.compose.ui.text.TextStyle(
+                    brush = androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color(0xFFFFE9A8), Color(0xFFFFB347), Color(0xFFFF7EB6))),
+                    fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 3.sp
+                ),
+                modifier = Modifier.padding(start = 6.dp)
+            )
         }
         IconButton(onBlocked) { Icon(Icons.Filled.Block, "Blocked numbers", tint = MaterialTheme.colorScheme.onBackground) }
         IconButton(onSettings) { Icon(Icons.Filled.Settings, "Settings", tint = MaterialTheme.colorScheme.onBackground) }
