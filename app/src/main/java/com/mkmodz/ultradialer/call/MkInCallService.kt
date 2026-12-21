@@ -280,17 +280,19 @@ class MkInCallService : InCallService() {
             }
         } catch (_: Throwable) {}
         if (src == null) src = try { Store.callAvatarPath()?.let { android.graphics.BitmapFactory.decodeFile(it) } } catch (_: Throwable) { null }
-        if (src == null) src = android.graphics.BitmapFactory.decodeResource(
-            resources, R.drawable.avatar_default, android.graphics.BitmapFactory.Options().apply { inSampleSize = 4 }
-        )
+        val bmp: android.graphics.Bitmap = src
+            ?: android.graphics.BitmapFactory.decodeResource(
+                resources, R.drawable.avatar_default, android.graphics.BitmapFactory.Options().apply { inSampleSize = 4 }
+            )
+            ?: android.graphics.Bitmap.createBitmap(1, 1, android.graphics.Bitmap.Config.ARGB_8888)
         val out = android.graphics.Bitmap.createBitmap(px, px, android.graphics.Bitmap.Config.ARGB_8888)
         val cv = android.graphics.Canvas(out)
         val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
         cv.drawCircle(px / 2f, px / 2f, px / 2f, paint)
         paint.xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.SRC_IN)
-        val side = minOf(src.width, src.height)
-        val r = android.graphics.Rect((src.width - side) / 2, (src.height - side) / 2, (src.width + side) / 2, (src.height + side) / 2)
-        cv.drawBitmap(src, r, android.graphics.Rect(0, 0, px, px), paint)
+        val side = minOf(bmp.width, bmp.height)
+        val r = android.graphics.Rect((bmp.width - side) / 2, (bmp.height - side) / 2, (bmp.width + side) / 2, (bmp.height + side) / 2)
+        cv.drawBitmap(bmp, r, android.graphics.Rect(0, 0, px, px), paint)
         return out
     }
 
