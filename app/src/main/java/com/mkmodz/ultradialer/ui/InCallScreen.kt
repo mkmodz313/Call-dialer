@@ -158,15 +158,10 @@ fun InCallScreen(onFinish: () -> Unit) {
             if (rec) RecBadge()
             Spacer(Modifier.weight(0.5f))
 
-            val frame by Store.callFrame.collectAsState()
+            val ringStyle by Store.ringStyle.collectAsState()
             val settingUp = ui.state == Call.STATE_RINGING || ui.state == Call.STATE_DIALING || ui.state == Call.STATE_CONNECTING
-            if (!CallFrames.active(frame)) {
-                ProAvatarRing(ringing = settingUp) { Avatar(displayName, ui.photo, 132.dp, callDefault = true) }
-            } else {
-                // the frame square shrinks a little on short screens so the call buttons always fit
-                val frameSize = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.32f).coerceIn(200f, 264f).dp
-                FramedAvatar(frame, frameSize, settingUp) { d -> Avatar(displayName, ui.photo, d, callDefault = true) }
-            }
+            // the photo is always the same 132dp circle, whatever picture or ring style is chosen
+            StyledAvatarRing(ringStyle, ringing = settingUp) { Avatar(displayName, ui.photo, 132.dp, callDefault = true) }
             Spacer(Modifier.height(18.dp))
             Text(displayName, color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
             if (ui.name != null && ui.number.isNotBlank()) Text(formatNumber(ui.number), color = Cyan, fontSize = 16.sp)
@@ -288,39 +283,6 @@ private fun CallStatusText(state: Int, connectMs: Long) {
         else -> "…"
     }
     Text(text, color = Color.White.copy(.9f), fontSize = 18.sp)
-}
-
-/** Modern light ring around the caller picture: a comet led by a heart circles the photo, a dotted ring turns the other
- *  way, small 3D hearts orbit outside, and the halo and photo pulse with a heartbeat. While calling, ripples fan outward.
- *  Everything is drawn in the draw phase, so the animation never recomposes anything. */
-@Composable
-private fun ProAvatarRing(ringing: Boolean, content: @Composable () -> Unit) {
-    val inf = rememberInfiniteTransition(label = "ringfx")
-    val spin by inf.animateFloat(0f, 360f, infiniteRepeatable(tween(6000, easing = LinearEasing)), label = "spin")
-    val spinBack by inf.animateFloat(360f, 0f, infiniteRepeatable(tween(9000, easing = LinearEasing)), label = "spinb")
-    val beat by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(1500, easing = LinearEasing)), label = "beat")
-    val ripple by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(2400, easing = LinearEasing)), label = "ripple")
-
-    Box(
-        Modifier
-            .size(196.dp)
-            .drawBehind { drawHeartRing(spin, spinBack, beat, ripple, ringing) },
-        contentAlignment = Alignment.Center
-    ) {
-        Box(
-            Modifier
-                .size(136.dp)
-                .graphicsLayer {
-                    val sc = 1f + 0.025f * heartPulse(beat)
-                    scaleX = sc
-                    scaleY = sc
-                }
-                .background(Color(0xFF0B0C10), CircleShape),
-            contentAlignment = Alignment.Center
-        ) {
-            content()
-        }
-    }
 }
 
 @Composable

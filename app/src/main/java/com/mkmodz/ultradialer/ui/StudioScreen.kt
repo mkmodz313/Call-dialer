@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -27,7 +29,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.foundation.shape.CircleShape
-import com.mkmodz.ultradialer.data.CustomFrame
 import androidx.compose.material3.Icon
 import androidx.compose.ui.draw.clip
 import coil.compose.AsyncImage
@@ -122,9 +123,10 @@ fun StudioScreen(state: AppState) {
             Column(Modifier.fillMaxSize().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(if (dir != "out") "Incoming call" else "Calling…", color = Color.White.copy(.8f), fontSize = 12.sp)
                 Spacer(Modifier.weight(0.4f))
-                val pvFrame by Store.callFrame.collectAsState()
-                if (!CallFrames.active(pvFrame)) Avatar(target?.name ?: "Preview", target?.photo, 80.dp, callDefault = true)
-                else FramedAvatar(pvFrame, 130.dp, false) { d -> Avatar(target?.name ?: "Preview", target?.photo, d, callDefault = true) }
+                val pvStyle by Store.ringStyle.collectAsState()
+                Box(Modifier.size(130.dp).wrapContentSize(Alignment.Center, unbounded = true).graphicsLayer { scaleX = 0.66f; scaleY = 0.66f }) {
+                    StyledAvatarRing(pvStyle, false) { Avatar(target?.name ?: "Preview", target?.photo, 132.dp, callDefault = true) }
+                }
                 Spacer(Modifier.height(8.dp))
                 Text(target?.name ?: "Caller name", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
                 Text("Preview", color = Gold, fontSize = 12.sp)
@@ -183,11 +185,16 @@ fun StudioScreen(state: AppState) {
         // default picture for callers without a profile photo
         val avVer by Store.callAvatarVersion.collectAsState()
         val hasOwnAvatar = remember(avVer) { Store.callAvatarPath() != null }
-        val pickAvatar = rememberMediaPicker { uri, _ ->
-            scope.launch {
-                val ok = withContext(Dispatchers.IO) { Store.setCallAvatar(uri) }
-                toast(ctx, if (ok) "Default call picture updated" else "Could not read that file")
-            }
+        var cropUri by remember { mutableStateOf<android.net.Uri?>(null) }
+        val pickAvatar = rememberMediaPicker { uri, _ -> cropUri = uri }
+        cropUri?.let { u ->
+            CropDialog(u, onCancel = { cropUri = null }, onDone = { bmp ->
+                cropUri = null
+                scope.launch {
+                    val ok = withContext(Dispatchers.IO) { Store.setCallAvatarBitmap(bmp) }
+                    toast(ctx, if (ok) "Default call picture updated" else "Could not save the picture")
+                }
+            })
         }
         Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth().glass(RoundedCornerShape(20.dp)).padding(16.dp)) {
             Text("Default call picture", color = Gold, fontWeight = FontWeight.SemiBold)
@@ -203,66 +210,30 @@ fun StudioScreen(state: AppState) {
             }
         }
 
-        // frame around the caller picture on the call screen
-        val frameSel by Store.callFrame.collectAsState()
-        val cver by CustomFrame.version.collectAsState()
-        val cpath = remember(cver) { CustomFrame.path() }
-        val pickFrame = rememberMediaPicker { uri, _ ->
-            scope.launch {
-                val ok = withContext(Dispatchers.IO) { CustomFrame.import(uri) }
-                if (ok) { Store.setCallFrame(CallFrames.CUSTOM); toast(ctx, "Your frame is set") }
-                else toast(ctx, "Could not read that file")
-            }
-        }
+        // heart ring style around the caller picture on the call screen
+        val styleSel by Store.ringStyle.collectAsState()
         Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth().glass(RoundedCornerShape(20.dp)).padding(16.dp)) {
-            Text("Call picture frame", color = Gold, fontWeight = FontWeight.SemiBold)
+            Text("Heart ring style", color = Gold, fontWeight = FontWeight.SemiBold)
+            Text("Pick the animation around the caller picture. The picture size stays the same for every style.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(10.dp))
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                // first: the built-in heart ring, second: the user's own frame, then the 12 picture frames
-                for (idx in listOf(0, CallFrames.CUSTOM) + (1..CallFrames.res.size)) {
-                    val sel = frameSel == idx
-                    Box(
-                        Modifier
-                            .size(76.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(Color(0xFF14161B))
-                            .border(if (sel) 2.dp else 1.dp, if (sel) Gold else Color.White.copy(alpha = 0.15f), RoundedCornerShape(16.dp))
-                            .clickable {
-                                if (idx == CallFrames.CUSTOM && cpath == null) pickFrame(false) else Store.setCallFrame(idx)
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        val tctx = LocalContext.current
-                        val tpx = with(androidx.compose.ui.platform.LocalDensity.current) { 76.dp.roundToPx() }
-                        when {
-                            idx == 0 -> Icon(Icons.Filled.Favorite, "Heart ring", tint = Color(0xFFFF4F8F), modifier = Modifier.size(32.dp))
-                            idx == CallFrames.CUSTOM && cpath == null ->
-                                Icon(Icons.Filled.AddPhotoAlternate, "Add your own frame", tint = Gold, modifier = Modifier.size(32.dp))
-                            idx == CallFrames.CUSTOM -> {
-                                val creq = remember(cver, tpx) {
-                                    ImageRequest.Builder(tctx).data(java.io.File(cpath!!)).size(tpx).memoryCacheKey("customframe_$cver").build()
-                                }
-                                AsyncImage(model = creq, contentDescription = "Your frame", modifier = Modifier.fillMaxSize().padding(4.dp))
-                                Box(
-                                    Modifier.align(Alignment.TopEnd).padding(3.dp).size(22.dp).clip(CircleShape)
-                                        .background(Color.Black.copy(alpha = 0.6f)).clickable { pickFrame(false) },
-                                    contentAlignment = Alignment.Center
-                                ) { Icon(Icons.Filled.Edit, "Change", tint = Color.White, modifier = Modifier.size(13.dp)) }
-                                Box(
-                                    Modifier.align(Alignment.TopStart).padding(3.dp).size(22.dp).clip(CircleShape)
-                                        .background(Color.Black.copy(alpha = 0.6f))
-                                        .clickable {
-                                            if (Store.callFrame.value == CallFrames.CUSTOM) Store.setCallFrame(0)
-                                            CustomFrame.clear()
-                                        },
-                                    contentAlignment = Alignment.Center
-                                ) { Icon(Icons.Filled.Close, "Remove", tint = Color.White, modifier = Modifier.size(13.dp)) }
-                            }
-                            else -> {
-                                val treq = remember(idx, tpx) { ImageRequest.Builder(tctx).data(CallFrames.res[idx - 1]).size(tpx).build() }
-                                AsyncImage(model = treq, contentDescription = "Frame $idx", modifier = Modifier.fillMaxSize().padding(4.dp))
+                for (idx in 0 until RingStyles.count) {
+                    val sel = styleSel == idx
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(
+                            Modifier
+                                .size(84.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(Color(0xFF14161B))
+                                .border(if (sel) 2.dp else 1.dp, if (sel) Gold else Color.White.copy(alpha = 0.15f), RoundedCornerShape(16.dp))
+                                .clickable { Store.setRingStyle(idx) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Box(Modifier.size(84.dp).wrapContentSize(Alignment.Center, unbounded = true).graphicsLayer { scaleX = 0.4f; scaleY = 0.4f }) {
+                                StyledAvatarRing(idx, false) { Avatar("Style", null, 132.dp, callDefault = true) }
                             }
                         }
+                        Text(RingStyles.names[idx], fontSize = 11.sp, color = if (sel) Gold else Color.White.copy(0.7f), modifier = Modifier.padding(top = 4.dp))
                     }
                 }
             }

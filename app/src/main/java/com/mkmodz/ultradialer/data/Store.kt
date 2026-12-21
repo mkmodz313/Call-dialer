@@ -48,8 +48,8 @@ object Store {
     val bgVersion = MutableStateFlow(0)
     /** Bumped whenever the default caller picture (the one shown on the call screen for contacts without a photo) changes. */
     val callAvatarVersion = MutableStateFlow(0)
-    /** Frame drawn around the caller picture on the call screen: 0 = the built-in heart ring, 1..12 = the picture frames. */
-    val callFrame = MutableStateFlow(0)
+    /** Heart ring style around the caller picture on the call screen (0 until RingStyles.count). */
+    val ringStyle = MutableStateFlow(0)
 
     /** "" = system default ringtone, "silent" = no sound, otherwise a content:// or file:// uri. */
     val ringtone = MutableStateFlow("")
@@ -83,7 +83,7 @@ object Store {
         keySounds.value = s.getBoolean("keySounds", false)
         keyVibrate.value = s.getBoolean("keyVibrate", false)
         proximityOff.value = s.getBoolean("proximityOff", true)
-        callFrame.value = s.getInt("callFrame", 0)
+        ringStyle.value = s.getInt("ringStyle", 0).coerceIn(0, com.mkmodz.ultradialer.ui.RingStyles.count - 1)
         customRings.value = try {
             val a = org.json.JSONArray(s.getString("customRings", "[]"))
             (0 until a.length()).map { val o = a.getJSONObject(it); CustomRing(o.getString("u"), o.getString("n")) }
@@ -160,7 +160,7 @@ object Store {
         p().edit().putString("ringtone", uri).putString("ringtoneName", name).apply()
     }
 
-    fun setCallFrame(i: Int) { callFrame.value = i; p().edit().putInt("callFrame", i).apply() }
+    fun setRingStyle(i: Int) { ringStyle.value = i; p().edit().putInt("ringStyle", i).apply() }
 
     fun setKeyVibrate(b: Boolean) { keyVibrate.value = b; p().edit().putBoolean("keyVibrate", b).apply() }
 
@@ -269,6 +269,15 @@ object Store {
             false
         }
     }
+
+    /** Stores an already cropped picture (768px square) as the default call picture. */
+    fun setCallAvatarBitmap(bmp: android.graphics.Bitmap): Boolean = try {
+        val f = callAvatarFile()
+        f.parentFile?.mkdirs()
+        f.outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 92, it) }
+        callAvatarVersion.value++
+        true
+    } catch (e: Exception) { false }
 
     fun clearCallAvatar() {
         try { callAvatarFile().delete() } catch (_: Exception) {}

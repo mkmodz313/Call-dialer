@@ -80,6 +80,9 @@ internal fun DrawScope.heart3d(cx: Float, cy: Float, r: Float, spinRad: Float, t
     val sx = if (abs(c) < 0.06f) (if (c < 0f) -0.06f else 0.06f) else c
     val depth = r * 0.24f
 
+    // soft coloured glow around the heart
+    drawCircle(hsv(hue, 0.65f, 1f).copy(alpha = 0.20f * alpha), r * 1.55f, Offset(cx, cy))
+
     // thickness: a few darker copies pushed sideways, drawn first
     if (abs(s * depth) > 0.5f) {
         for (i in 4 downTo 1) {
@@ -104,6 +107,9 @@ internal fun DrawScope.heart3d(cx: Float, cy: Float, r: Float, spinRad: Float, t
             drawOval(Color.White.copy(alpha = 0.6f), Offset(-0.62f, -0.58f), Size(0.34f, 0.16f), alpha)
         }
         drawCircle(Color.White.copy(alpha = 0.5f), 0.04f, Offset(-0.18f, -0.62f), alpha)
+        // warm bounce light on the lower right edge and a fine inner bevel line
+        drawOval(hsv(hue + 25f, 0.35f, 1f).copy(alpha = 0.30f), Offset(0.12f, 0.28f), Size(0.42f, 0.2f), alpha)
+        drawPath(HeartPath, Color.White.copy(alpha = 0.18f), alpha, Stroke(0.02f))
     }
 }
 
@@ -114,7 +120,7 @@ private class HeartSpec(
 
 /** A few 3D hearts drifting down the screen like slow rain: far ones are small and faint, near ones bigger and brighter. */
 @Composable
-fun FloatingHearts(modifier: Modifier = Modifier, count: Int = 10) {
+fun FloatingHearts(modifier: Modifier = Modifier, count: Int = 12) {
     val specs = remember(count) {
         val rnd = java.util.Random(2024)
         List(count) { i ->
